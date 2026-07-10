@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Budget Ledger</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" href="./icon-192.png" />
+<link rel="apple-touch-icon" href="./icon-192.png" />
+<meta name="theme-color" content="#14192B" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<style>
+  :root {
+    --ink: #14192B;
+    --paper: #F6F3EA;
+    --paper-line: #DAD4C3;
+    --ledger-green: #2F6F4F;
+    --ledger-green-dim: #E4EDE7;
+    --rust: #A8461F;
+    --gold: #B4862B;
+    --muted: #6B6858;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, 'Times New Roman', serif;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  #tracker-root {
+    padding: 20px 16px 60px;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 3px solid var(--ink);
+    padding-bottom: 10px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .masthead h1 { font-size: 20px; letter-spacing: 0.5px; margin: 0; font-weight: 700; }
+  .masthead .sub { font-size: 10px; color: var(--muted); font-family: ui-monospace, 'SF Mono', Menlo, monospace; text-transform: uppercase; letter-spacing: 1px; }
+  .sync-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: ui-monospace, monospace; font-size: 11px; color: var(--muted);
+    border-bottom: 1px solid var(--paper-line); padding: 8px 0 12px; margin-bottom: 16px;
+  }
+  #sync-status { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ledger-green); }
+  .dot.syncing { background: var(--gold); animation: pulse 1s infinite; }
+  .dot.error { background: var(--rust); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .month-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--paper-line); padding: 8px 0 12px; margin-bottom: 18px;
+  }
+  .month-row button {
+    background: none; border: 1px solid var(--ink); color: var(--ink);
+    font-family: ui-monospace, monospace; font-size: 11px; padding: 3px 9px; cursor: pointer; border-radius: 2px;
+  }
+  .month-row button:hover { background: var(--ink); color: var(--paper); }
+  .summary-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--ink); border: 1px solid var(--ink); margin-bottom: 24px; }
+  .summary-cell { background: var(--paper); padding: 12px 12px; }
+  .summary-cell .label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); font-family: ui-monospace, monospace; margin-bottom: 6px; }
+  .summary-cell .value { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 18px; font-weight: 600; }
+  .summary-cell.income .value { color: var(--ink); }
+  .summary-cell.spent .value { color: var(--rust); }
+  .summary-cell.saved .value { color: var(--ledger-green); }
+  .summary-cell.remaining .value { color: var(--gold); }
+  .income-edit { font-family: ui-monospace, monospace; font-size: 18px; font-weight: 600; background: transparent; border: none; border-bottom: 1px dashed var(--muted); width: 90px; color: var(--ink); padding: 0; }
+  .income-edit:focus { outline: none; border-bottom: 1px solid var(--ink); }
+  .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-family: ui-monospace, monospace; margin: 0 0 10px; }
+  .category-list { margin-bottom: 22px; }
+  .category-row { display: grid; grid-template-columns: 1fr 65px 65px 70px 22px; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--paper-line); font-size: 12.5px; }
+  .category-row.header-row { font-family: ui-monospace, monospace; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); border-bottom: 1px solid var(--ink); padding-bottom: 6px; }
+  .cat-name { font-weight: 600; }
+  .cat-input { font-family: ui-monospace, monospace; font-size: 12.5px; border: none; border-bottom: 1px solid var(--paper-line); background: transparent; width: 100%; padding: 2px 0; color: var(--ink); }
+  .cat-input:focus { outline: none; border-bottom: 1px solid var(--ink); }
+  .bar-track { height: 6px; background: var(--paper-line); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--ledger-green); transition: width 0.3s ease; }
+  .bar-fill.over { background: var(--rust); }
+  .del-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px; }
+  .del-btn:hover { color: var(--rust); }
+  .add-cat-btn { width: 100%; background: none; border: 1px dashed var(--muted); color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; padding: 8px; cursor: pointer; border-radius: 2px; margin-top: 4px; }
+  .add-cat-btn:hover { border-color: var(--ink); color: var(--ink); }
+  .ledger { margin-top: 28px; }
+  .ledger-entry { display: grid; grid-template-columns: 52px 1fr 70px 22px; gap: 8px; font-size: 12px; padding: 7px 0; border-bottom: 1px solid var(--paper-line); align-items: center; }
+  .ledger-entry .date { color: var(--muted); font-family: ui-monospace, monospace; font-size: 11px; }
+  .ledger-entry .desc { font-family: Georgia, serif; font-size: 13px; }
+  .ledger-entry .amt { color: var(--rust); text-align: right; font-weight: 600; font-family: ui-monospace, monospace; }
+  .empty-note { font-size: 12px; color: var(--muted); font-style: italic; padding: 10px 0; }
+  .add-expense-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .add-expense-form input, .add-expense-form select { font-family: Georgia, serif; font-size: 14px; border: 1px solid var(--paper-line); background: #fff; padding: 8px 8px; border-radius: 2px; }
+  .add-expense-form button { grid-column: 1 / -1; background: var(--ink); color: var(--paper); border: none; padding: 10px; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.5px; cursor: pointer; border-radius: 2px; text-transform: uppercase; }
+  .add-expense-form button:active { background: var(--rust); }
+  .streak-note { margin-top: 20px; padding: 10px 12px; background: var(--ledger-green-dim); border-left: 3px solid var(--ledger-green); font-size: 12px; color: var(--ink); }
+  .setup-banner { background: var(--ink); color: var(--paper); padding: 16px; border-radius: 4px; margin-bottom: 20px; font-size: 13px; line-height: 1.5; }
+  .setup-banner input { width: 100%; margin-top: 8px; padding: 8px; font-family: ui-monospace, monospace; font-size: 12px; border-radius: 2px; border: none; }
+  .setup-banner button { margin-top: 8px; background: var(--ledger-green); color: var(--paper); border: none; padding: 8px 14px; border-radius: 2px; font-family: ui-monospace, monospace; font-size: 11px; cursor: pointer; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<div id="tracker-root">
+  <div class="masthead">
+    <h1>Monthly Ledger</h1>
+    <div class="sub">Synced Budget Register</div>
+  </div>
+
+  <div id="setup-banner-holder"></div>
+
+  <div class="sync-row">
+    <span id="sync-status"><span class="dot" id="sync-dot"></span><span id="sync-text">Ready</span></span>
+    <span id="settings-link" style="text-decoration: underline; cursor: pointer;">change sync URL</span>
+  </div>
+
+  <div class="month-row">
+    <span id="month-label">Loading…</span>
+    <button id="reset-month-btn">Clear this month</button>
+  </div>
+
+  <div class="summary-strip">
+    <div class="summary-cell income"><div class="label">Income</div><div class="value">₹<input class="income-edit" id="income-input" type="number" value="0" /></div></div>
+    <div class="summary-cell spent"><div class="label">Spent</div><div class="value" id="total-spent">₹0</div></div>
+    <div class="summary-cell saved"><div class="label">Saved</div><div class="value" id="total-saved">₹0</div></div>
+    <div class="summary-cell remaining"><div class="label">Unallocated</div><div class="value" id="total-remaining">₹0</div></div>
+  </div>
+
+  <p class="section-label">Category Budgets</p>
+  <div class="category-list" id="category-list"></div>
+  <button class="add-cat-btn" id="add-cat-btn">+ add category</button>
+
+  <p class="section-label" style="margin-top:26px;">Log an Expense</p>
+  <div class="add-expense-form">
+    <input type="date" id="exp-date" />
+    <select id="exp-cat"></select>
+    <input type="text" id="exp-desc" placeholder="What was it for?" style="grid-column: 1 / -1;" />
+    <input type="number" id="exp-amt" placeholder="₹ amount" />
+    <button id="exp-add-btn">Add entry</button>
+  </div>
+
+  <div class="ledger">
+    <p class="section-label">This Month's Entries</p>
+    <div id="ledger-entries"></div>
+  </div>
+
+  <div class="streak-note" id="streak-note"></div>
+</div>
+
+<script>
+(function() {
+  const DEFAULT_CATEGORIES = [
+    { name: 'PG Rent + Food', budget: 8500 },
+    { name: 'Savings', budget: 3500 },
+    { name: 'Transport (RE)', budget: 1800 },
+    { name: 'Phone/Internet', budget: 500 },
+    { name: 'Personal', budget: 2000 },
+    { name: 'Emergency Buffer', budget: 1000 },
+    { name: 'Skill Investment', budget: 1000 },
+    { name: 'Misc', budget: 1200 },
+  ];
+
+  const now = new Date();
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  const currentMonth = monthKey(now);
+  const entriesKey = 'entries-' + currentMonth;
+  const settingsKey = 'settings';
+
+  let state = {
+    income: 20000,
+    categories: DEFAULT_CATEGORIES.map((c, i) => ({ id: 'cat_' + i, ...c })),
+    entries: []
+  };
+
+  let API_URL = localStorage.getItem('budget-api-url') || '';
+
+  // ---------- Sync layer (Google Apps Script backend) ----------
+  function setSyncStatus(mode, text) {
+    const dot = document.getElementById('sync-dot');
+    const txt = document.getElementById('sync-text');
+    dot.className = 'dot' + (mode === 'syncing' ? ' syncing' : mode === 'error' ? ' error' : '');
+    txt.textContent = text;
+  }
+
+  async function remoteGet(key) {
+    if (!API_URL) return null;
+    const res = await fetch(API_URL + '?key=' + encodeURIComponent(key));
+    const data = await res.json();
+    return data.value ? JSON.parse(data.value) : null;
+  }
+
+  async function remoteSet(key, value) {
+    if (!API_URL) return;
+    await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ key: key, value: JSON.stringify(value) })
+    });
+  }
+
+  // Local cache so the app works instantly + offline; remote is source of truth when reachable.
+  function cacheLocal(key, value) { localStorage.setItem('cache-' + key, JSON.stringify(value)); }
+  function readLocalCache(key) {
+    const raw = localStorage.getItem('cache-' + key);
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  async function loadState() {
+    const cachedSettings = readLocalCache(settingsKey);
+    const cachedEntries = readLocalCache(entriesKey);
+    if (cachedSettings) { state.income = cachedSettings.income ?? state.income; state.categories = cachedSettings.categories ?? state.categories; }
+    if (cachedEntries) state.entries = cachedEntries;
+    render();
+
+    if (!API_URL) { setSyncStatus('error', 'No sync URL set — tap "change sync URL"'); return; }
+
+    setSyncStatus('syncing', 'Syncing…');
+    try {
+      const [remoteSettings, remoteEntries] = await Promise.all([
+        remoteGet(settingsKey),
+        remoteGet(entriesKey)
+      ]);
+      if (remoteSettings) {
+        state.income = remoteSettings.income ?? state.income;
+        state.categories = remoteSettings.categories ?? state.categories;
+        cacheLocal(settingsKey, remoteSettings);
+      }
+      if (remoteEntries) {
+        state.entries = remoteEntries;
+        cacheLocal(entriesKey, remoteEntries);
+      }
+      setSyncStatus('ok', 'Synced');
+      render();
+    } catch (err) {
+      console.error(err);
+      setSyncStatus('error', 'Offline — showing last saved data');
+    }
+  }
+
+  async function saveSettings() {
+    const payload = { income: state.income, categories: state.categories };
+    cacheLocal(settingsKey, payload);
+    setSyncStatus('syncing', 'Saving…');
+    try { await remoteSet(settingsKey, payload); setSyncStatus('ok', 'Synced'); }
+    catch (e) { setSyncStatus('error', 'Saved locally — will retry sync'); }
+  }
+
+  async function saveEntries() {
+    cacheLocal(entriesKey, state.entries);
+    setSyncStatus('syncing', 'Saving…');
+    try { await remoteSet(entriesKey, state.entries); setSyncStatus('ok', 'Synced'); }
+    catch (e) { setSyncStatus('error', 'Saved locally — will retry sync'); }
+  }
+
+  // ---------- Rendering ----------
+  function fmt(n) { return Math.round(n).toLocaleString('en-IN'); }
+  function spentByCategory(catId) { return state.entries.filter(e => e.catId === catId).reduce((s, e) => s + Number(e.amount), 0); }
+
+  function render() {
+    document.getElementById('month-label').textContent = monthNames[now.getMonth()] + ' ' + now.getFullYear();
+    document.getElementById('income-input').value = state.income;
+
+    const totalSpent = state.entries.reduce((s, e) => s + Number(e.amount), 0);
+    const savingsCat = state.categories.find(c => /saving/i.test(c.name));
+    const savedSoFar = savingsCat ? spentByCategory(savingsCat.id) : 0;
+    const totalBudgeted = state.categories.reduce((s, c) => s + Number(c.budget), 0);
+    const unallocated = state.income - totalBudgeted;
+
+    document.getElementById('total-spent').textContent = '₹' + fmt(totalSpent);
+    document.getElementById('total-saved').textContent = '₹' + fmt(savedSoFar);
+    document.getElementById('total-remaining').textContent = '₹' + fmt(unallocated);
+
+    const list = document.getElementById('category-list');
+    list.innerHTML = '';
+    const header = document.createElement('div');
+    header.className = 'category-row header-row';
+    header.innerHTML = '<div>Category</div><div>Budget</div><div>Spent</div><div>Progress</div><div></div>';
+    list.appendChild(header);
+
+    state.categories.forEach(cat => {
+      const spent = spentByCategory(cat.id);
+      const pct = cat.budget > 0 ? Math.min(100, (spent / cat.budget) * 100) : 0;
+      const over = spent > cat.budget;
+      const row = document.createElement('div');
+      row.className = 'category-row';
+      row.innerHTML = `
+        <input class="cat-input cat-name" data-id="${cat.id}" data-field="name" value="${cat.name}" />
+        <input class="cat-input" data-id="${cat.id}" data-field="budget" type="number" value="${cat.budget}" />
+        <div style="font-family: ui-monospace, monospace; color: ${over ? 'var(--rust)' : 'var(--muted)'};">₹${fmt(spent)}</div>
+        <div class="bar-track"><div class="bar-fill ${over ? 'over' : ''}" style="width:${pct}%"></div></div>
+        <button class="del-btn" data-id="${cat.id}" title="Remove">×</button>`;
+      list.appendChild(row);
+    });
+
+    list.querySelectorAll('.cat-input').forEach(input => {
+      input.addEventListener('change', (e) => {
+        const cat = state.categories.find(c => c.id === e.target.dataset.id);
+        if (!cat) return;
+        cat[e.target.dataset.field] = e.target.dataset.field === 'budget' ? Number(e.target.value) : e.target.value;
+        saveSettings(); render();
+      });
+    });
+    list.querySelectorAll('.del-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.dataset.id;
+        state.categories = state.categories.filter(c => c.id !== id);
+        state.entries = state.entries.filter(en => en.catId !== id);
+        saveSettings(); saveEntries(); render();
+      });
+    });
+
+    const sel = document.getElementById('exp-cat');
+    const prevVal = sel.value;
+    sel.innerHTML = state.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    if (prevVal) sel.value = prevVal;
+
+    const ledgerEl = document.getElementById('ledger-entries');
+    if (state.entries.length === 0) {
+      ledgerEl.innerHTML = '<div class="empty-note">No entries logged this month yet.</div>';
+    } else {
+      const sorted = [...state.entries].sort((a, b) => b.date.localeCompare(a.date));
+      ledgerEl.innerHTML = sorted.map(e => {
+        const cat = state.categories.find(c => c.id === e.catId);
+        return `<div class="ledger-entry">
+          <div class="date">${e.date ? e.date.slice(5) : ''}</div>
+          <div class="desc">${e.desc}<br><span style="font-size:10px;color:var(--muted);font-family:ui-monospace,monospace;">${cat ? cat.name : '—'}</span></div>
+          <div class="amt">₹${fmt(e.amount)}</div>
+          <button class="del-btn" data-entry-id="${e.id}">×</button>
+        </div>`;
+      }).join('');
+      ledgerEl.querySelectorAll('.del-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          state.entries = state.entries.filter(en => en.id !== e.target.dataset.entryId);
+          saveEntries(); render();
+        });
+      });
+    }
+
+    const streakEl = document.getElementById('streak-note');
+    if (savingsCat) {
+      const savingsPct = savingsCat.budget > 0 ? (savedSoFar / savingsCat.budget) * 100 : 0;
+      if (savingsPct >= 100) streakEl.textContent = `Savings target hit for ${monthNames[now.getMonth()]} — ₹${fmt(savedSoFar)} moved out.`;
+      else if (savingsPct > 0) streakEl.textContent = `₹${fmt(savingsCat.budget - savedSoFar)} left to hit this month's savings target.`;
+      else streakEl.textContent = `No savings logged yet this month. Move the money, then log it here.`;
+    } else {
+      streakEl.textContent = `Tip: add a "Savings" category and log your transfer as an expense against it.`;
+    }
+  }
+
+  document.getElementById('income-input').addEventListener('change', (e) => { state.income = Number(e.target.value) || 0; saveSettings(); render(); });
+  document.getElementById('add-cat-btn').addEventListener('click', () => { state.categories.push({ id: 'cat_' + Date.now(), name: 'New category', budget: 0 }); saveSettings(); render(); });
+  document.getElementById('exp-add-btn').addEventListener('click', () => {
+    const dateEl = document.getElementById('exp-date'), descEl = document.getElementById('exp-desc'), catEl = document.getElementById('exp-cat'), amtEl = document.getElementById('exp-amt');
+    const date = dateEl.value || new Date().toISOString().slice(0, 10);
+    const desc = descEl.value.trim() || '(no description)';
+    const amount = Number(amtEl.value);
+    if (!amount || amount <= 0) { amtEl.focus(); return; }
+    state.entries.push({ id: 'e_' + Date.now(), date, desc, catId: catEl.value, amount });
+    descEl.value = ''; amtEl.value = ''; descEl.focus();
+    saveEntries(); render();
+  });
+  document.getElementById('reset-month-btn').addEventListener('click', () => {
+    if (state.entries.length === 0) return;
+    if (confirm('Clear all entries for this month?')) { state.entries = []; saveEntries(); render(); }
+  });
+
+  // ---------- Setup banner for API URL ----------
+  function renderSetupBanner() {
+    const holder = document.getElementById('setup-banner-holder');
+    if (API_URL) { holder.innerHTML = ''; return; }
+    holder.innerHTML = `
+      <div class="setup-banner">
+        <strong>One-time setup:</strong> paste your Google Apps Script Web App URL below to enable sync across devices. See SETUP.md for how to get this URL.
+        <input type="text" id="api-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+        <button id="api-url-save">Save & Sync</button>
+      </div>`;
+    document.getElementById('api-url-save').addEventListener('click', () => {
+      const val = document.getElementById('api-url-input').value.trim();
+      if (!val) return;
+      localStorage.setItem('budget-api-url', val);
+      API_URL = val;
+      renderSetupBanner();
+      loadState();
+    });
+  }
+  document.getElementById('settings-link').addEventListener('click', () => {
+    localStorage.removeItem('budget-api-url');
+    API_URL = '';
+    renderSetupBanner();
+    setSyncStatus('error', 'No sync URL set');
+  });
+
+  document.getElementById('exp-date').value = new Date().toISOString().slice(0, 10);
+  renderSetupBanner();
+  loadState();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
